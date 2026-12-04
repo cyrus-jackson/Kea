@@ -104,19 +104,21 @@ The rounds — these open **DRIFT** parked at that station, so the circuit carri
 
 ## Radio
 
-Open **RADIO** from Nexus to play Top 40, indie pop, classic rock, or 80s synthpop
-from the internet. Install the optional player on the Pi with
+Open **RADIO** from Nexus to play internet stations for EDM, Top 40, indie pop,
+classic rock, and 80s synthpop. Install the optional player on the Pi with
 `sudo apt install mpv`. Radio uses the system's default audio output,
 including the Bluetooth speaker if it is the default.
 
 Turn the dial to select a station, then press to play or stop it. GREEN plays
 the selection and RED stops playback. On a keyboard use the arrow keys and
-Enter or Space. On a touchscreen, tap a station to tune in or use the on-screen
-controls. Playback continues when you leave the Radio screen.
+Enter or Space. Use Up and Down for volume, or flip the hardware toggle
+to adjust volume with the dial. On a touchscreen, tap a station to tune
+in and use the volume buttons or tap the meter. Radio volume carries over
+when you change stations. The screen shows the track and artist whenever
+the stream supplies them. Playback continues when you leave Radio.
 
-The animated receiver was rendered from a textured Tripo model into a
-4×4 PNG sprite sheet. Pygame loads and scales the frames once, then plays
-the loop at eight frames per second while a station is playing.
+The cantina dancer is a two-second Tripo loop that Kea plays from a
+16-frame sprite sheet at eight frames per second.
 
 ## The Board (real departures)
 

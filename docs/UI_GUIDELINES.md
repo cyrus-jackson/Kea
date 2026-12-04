@@ -60,13 +60,6 @@ Cards are 56 px because the label font is 15 px and `LOGBOOK` renders 53
 px wide. Six columns would give 46 px cards and truncate seven of the
 twelve labels, so **the rail grows downward, never narrower.**
 
-FACE and CYBERDECK sit on a third row of their own. They are not
-instruments — there is no reading to take off either — but they are not
-drift stations either, because both have real controls and drift
-stations by definition have none. They are the machine's own
-personality, so they get a short shelf rather than being filed among the
-tools.
-
 Anything hosted inside drift must also be **exitable**: an ambient world
 has no controls of its own, so changing straight into one strands you
 there. That is why the old per-world keys now call `drift.open_at(name)`
@@ -148,6 +141,11 @@ Never let it run off the edge — truncation with `...` loses the end of a
 message, which on the Telegraph screen is usually the point of it.
 
 ## 4. Pre-render anything static
+
+Design for the Pi 3B+ and its 480×320 display. Prioritize a responsive
+interface and readable controls. Create animations in Tripo and export
+short loops as pre-rendered sprite sheets for Pygame. Size the frames
+to their on-screen footprint and keep frame counts low.
 
 The Pi 3B+ renders every frame. Backgrounds, grids, bezels, card art:
 build them **once** into a surface in `__init__` (or on first draw) and

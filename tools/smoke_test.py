@@ -52,7 +52,6 @@ from states.transit_state import TransitState              # noqa: E402
 from states.alert_state import AlertState                  # noqa: E402
 from states.alerts_state import AlertsState                # noqa: E402
 from states.face_state import FaceState                    # noqa: E402
-from states.cyberdeck_state import CyberdeckState          # noqa: E402
 from states.radio_state import RadioState                  # noqa: E402
 from backend.radio import RadioPlayer                      # noqa: E402
 from states.drift_state import (DriftState, CIRCUIT, WORLD_NAMES,   # noqa: E402
@@ -63,8 +62,7 @@ STATES = [AmbientState, ClimateState, TelegraphState, GreetingsState,
           ConservatoryState, OrbitalState, BiolabState, AbyssalState,
           AerodromeState, OrreryState, StarportState, DocketState, LogbookState,
           NexusState, PomodoroState, NotificationState, ConsoleState,
-          CameraState, TransitState, AlertState, AlertsState, FaceState, CyberdeckState,
-          RadioState]
+          CameraState, TransitState, AlertState, AlertsState, FaceState, RadioState]
 
 failures = []
 
@@ -94,7 +92,6 @@ NAME_OF = {
     "ConsoleState": "console", "CameraState": "camera",
     "TransitState": "transit", "AlertState": "dispatch", "AlertsState": "alerts",
     "FaceState": "face",
-    "CyberdeckState": "cyberdeck",
     "RadioState": "radio",
 }
 

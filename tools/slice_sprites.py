@@ -5,8 +5,6 @@ slice_sprites.py — slice generated sprite sheets into individual PNG frames.
 Extracts:
 1. CRT Face 8-frame animation (4x2 grid) -> assets/sprites/face/
 2. Droid 8-frame animation (1x8 strip) -> assets/sprites/droid/
-3. Slicer Droid 8-frame animation (4x2 grid) -> assets/sprites/slicer/
-4. ICE Core 8-frame animation (4x2 grid) -> assets/sprites/ice_core/
 """
 
 import os
@@ -25,13 +23,9 @@ except ImportError:
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FACE_SHEET = "/Users/cyrusjackson/.gemini/antigravity/brain/997451fc-2f81-4815-8846-f3badec6ba75/kea_face_blink_8frames_1787333367991.jpg"
 DROID_SHEET = "/Users/cyrusjackson/.gemini/antigravity/brain/997451fc-2f81-4815-8846-f3badec6ba75/kea_idle_anim_8frames_1787333353163.jpg"
-SLICER_SHEET = "/Users/cyrusjackson/.gemini/antigravity/brain/997451fc-2f81-4815-8846-f3badec6ba75/slicer_droid_8frames_1787333965751.jpg"
-ICE_SHEET = "/Users/cyrusjackson/.gemini/antigravity/brain/997451fc-2f81-4815-8846-f3badec6ba75/ice_core_8frames_1787333994949.jpg"
 
 FACE_DIR = os.path.join(ROOT, "assets", "sprites", "face")
 DROID_DIR = os.path.join(ROOT, "assets", "sprites", "droid")
-SLICER_DIR = os.path.join(ROOT, "assets", "sprites", "slicer")
-ICE_DIR = os.path.join(ROOT, "assets", "sprites", "ice_core")
 
 
 def transparent_key(surface, threshold=20):
@@ -107,12 +101,6 @@ def main():
     
     print("\nSlicing Droid 8-frame animation...")
     slice_strip_8x1(DROID_SHEET, DROID_DIR, threshold=18)
-    
-    print("\nSlicing Slicer Droid 8-frame animation...")
-    slice_grid_4x2(SLICER_SHEET, SLICER_DIR, threshold=22)
-    
-    print("\nSlicing ICE Core 8-frame animation...")
-    slice_grid_4x2(ICE_SHEET, ICE_DIR, threshold=22)
     
     print("\nAll sprite sets successfully sliced!")
 

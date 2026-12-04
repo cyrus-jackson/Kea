@@ -100,12 +100,7 @@ WORLDS = [
     ("logbook",   "LOGBOOK", "L", (172, 136, 68)),
     ("camera",    "CAMERA",  "K", (176, 138, 66)),
     ("console",   "CONSOLE", "C", (240, 176, 64)),
-    # ── the third row: Kea itself, rather than Kea's instruments ────────
-    # These two are not instruments — there is no reading to take off
-    # either. They are the machine's own personality, so they sit on a
-    # short shelf of their own instead of being filed among the tools.
     ("face",      "FACE",    "F", NEON_CYAN),
-    ("cyberdeck", "CYBRDEK", "X", NEON_PINK),
     ("radio",     "RADIO",   "U", pal.CYAN),
 ]
 
@@ -363,16 +358,6 @@ class NexusState(State):
                                  (cx + s(ex) - s(2), cy - s(4), s(3), s(5)))
             pygame.draw.line(card, dim, (cx - s(6), cy + s(7)),
                              (cx + s(6), cy + s(7)), 1)
-        elif state == "cyberdeck":        # ICE core behind a breach line
-            for r, w in ((11, 1), (6, 1)):
-                pygame.draw.circle(card, dim, (cx, cy), s(r), w)
-            pygame.draw.circle(card, accent, (cx, cy), s(3))
-            # the slicer's probe, cutting in from the low left
-            pygame.draw.line(card, accent, (cx - s(14), cy + s(11)),
-                             (cx - s(3), cy + s(2)), 2)
-            for k in (-8, 0, 8):          # hex dump ticks
-                pygame.draw.line(card, dim, (cx + s(k), cy - s(13)),
-                                 (cx + s(k), cy - s(10)), 1)
         elif state == "abyssal":          # waves + fish
             for wy in (-4, 2):
                 pts = [(cx - s(13) + i * s(4),
