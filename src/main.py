@@ -23,6 +23,8 @@ if _start_vol.isdigit():
     except Exception:
         pass       # no pactl / no server: not worth failing the app over
 
+from atexit import register
+
 import pygame
 import sys
 from config import SCREEN_WIDTH, SCREEN_HEIGHT, FPS, FULLSCREEN, SCALED, ROTATION
@@ -51,9 +53,11 @@ from states.alert_state import AlertState
 from states.alerts_state import AlertsState
 from states.face_state import FaceState
 from states.cyberdeck_state import CyberdeckState
+from states.radio_state import RadioState
 from backend import voice
 from backend import lifebook
 from backend import settings
+from backend.radio import RadioPlayer
 from hardware_input import (
     HardwareButtons,
     BUTTON_AMBIENT_EVENT,
@@ -81,7 +85,7 @@ from hardware_input import (
 #              wandering off to look at a fish tank is how you miss it
 #   drift    — already there
 NO_IDLE = {"pomodoro", "camera", "console", "transit", "drift",
-           "dispatch", "alerts"}
+           "dispatch", "alerts", "radio"}
 
 
 def _idle_secs():
@@ -105,6 +109,7 @@ WAKE_EVENTS = (
     BUTTON_AMBIENT_EVENT, BUTTON_RED_EVENT, BUTTON_NOTIFICATION_EVENT,
     BUTTON_HOME_EVENT, BUTTON_CAMERA_EVENT, ENCODER_TURN_EVENT,
     ENCODER_PRESS_EVENT, TOGGLE_EVENT, TOGGLE2_EVENT, pygame.KEYDOWN,
+    pygame.MOUSEBUTTONUP,
 )
 
 
@@ -190,6 +195,7 @@ class StateManager:
     """Manages the active state and transitions between them."""
     def __init__(self):
         self.states = {}
+        self.radio = RadioPlayer()
         self.state_names = []
         self.current_state = None
         self.current_state_name = None
@@ -285,6 +291,7 @@ def main():
     
     # Setup State Manager
     manager = StateManager()
+    register(manager.radio.close)
     manager.add_state('ambient', AmbientState(manager))
     manager.add_state('pomodoro', PomodoroState(manager))
     manager.add_state('notification', NotificationState(manager))
@@ -308,6 +315,7 @@ def main():
     manager.add_state('alerts', AlertsState(manager))
     manager.add_state('face', FaceState(manager))
     manager.add_state('cyberdeck', CyberdeckState(manager))
+    manager.add_state('radio', RadioState(manager))
     # The INTERRUPT is registered as 'dispatch', not 'alert'.
     # 'alert' and 'alerts' one letter apart is a typo that
     # silently changes behaviour; 'dispatch' is what its own
@@ -348,6 +356,16 @@ def main():
         hw_buttons.update()
         
         events = pygame.event.get()
+        for event in events:
+            if event.type == pygame.MOUSEBUTTONUP:
+                # Map physical TFT pointer coordinates back to the canvas.
+                x, y = event.pos
+                if ROTATION % 360 == 90:
+                    event.pos = SCREEN_WIDTH - 1 - y, x
+                elif ROTATION % 360 == 180:
+                    event.pos = SCREEN_WIDTH - 1 - x, SCREEN_HEIGHT - 1 - y
+                elif ROTATION % 360 == 270:
+                    event.pos = y, SCREEN_HEIGHT - 1 - x
 
         # Any deliberate input resets the idle clock. If the rounds are
         # already running, that first input only wakes us — it does NOT also
@@ -474,6 +492,8 @@ def main():
                     manager.change_state('drift')
                 elif event.key == pygame.K_v:
                     manager.change_state('transit')
+                elif event.key == pygame.K_u:
+                    manager.change_state('radio')
                 elif event.key == pygame.K_m:
                     voice.toggle_mute()
                 # desktop stand-ins for the deck hardware
@@ -540,6 +560,7 @@ def main():
 
         # Update
         manager.update(dt)
+        manager.radio.update()
         manager.chip_age += dt
         _gestures.update(dt)          # the two servos, driven from app state
         

@@ -53,6 +53,8 @@ from states.alert_state import AlertState                  # noqa: E402
 from states.alerts_state import AlertsState                # noqa: E402
 from states.face_state import FaceState                    # noqa: E402
 from states.cyberdeck_state import CyberdeckState          # noqa: E402
+from states.radio_state import RadioState                  # noqa: E402
+from backend.radio import RadioPlayer                      # noqa: E402
 from states.drift_state import (DriftState, CIRCUIT, WORLD_NAMES,   # noqa: E402
                                 ARRIVALS, PASSAGES, station_for,
                                 schedule)
@@ -61,7 +63,8 @@ STATES = [AmbientState, ClimateState, TelegraphState, GreetingsState,
           ConservatoryState, OrbitalState, BiolabState, AbyssalState,
           AerodromeState, OrreryState, StarportState, DocketState, LogbookState,
           NexusState, PomodoroState, NotificationState, ConsoleState,
-          CameraState, TransitState, AlertState, AlertsState, FaceState, CyberdeckState]
+          CameraState, TransitState, AlertState, AlertsState, FaceState, CyberdeckState,
+          RadioState]
 
 failures = []
 
@@ -72,6 +75,7 @@ class FakeManager:
 
     def __init__(self):
         self.states = {}
+        self.radio = RadioPlayer()
 
     def change_state(self, name):
         pass
@@ -91,6 +95,7 @@ NAME_OF = {
     "TransitState": "transit", "AlertState": "dispatch", "AlertsState": "alerts",
     "FaceState": "face",
     "CyberdeckState": "cyberdeck",
+    "RadioState": "radio",
 }
 
 for cls in STATES:

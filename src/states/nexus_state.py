@@ -38,6 +38,7 @@ from backend import lifebook
 from system_protocol import SystemProtocol
 from ui.glow_text import GlowText
 from ui import pixel_art
+from ui import palette as pal
 from states.drift_state import (WORLD_NAMES, schedule as drift_schedule,
                                 station_for as _station_for, hhmm)
 
@@ -103,14 +104,9 @@ WORLDS = [
     # These two are not instruments — there is no reading to take off
     # either. They are the machine's own personality, so they sit on a
     # short shelf of their own instead of being filed among the tools.
-    # A third row is NOT the scroll the big cut was about: that was
-    # sixteen cards over four rows, half of them off-screen. These two
-    # centre at x 101..218, y 320..376 on the panel — clear of the section
-    # rule at 390, and nowhere near the pixel face over at x 284..308.
-    # Everything is still visible at once, which was the actual
-    # requirement. rail_bottom() and the smoke test hold that line.
     ("face",      "FACE",    "F", NEON_CYAN),
     ("cyberdeck", "CYBRDEK", "X", NEON_PINK),
+    ("radio",     "RADIO",   "U", pal.CYAN),
 ]
 
 # Screens that stay OFF the cycle: reachable from this hub (and by their
@@ -197,9 +193,7 @@ class NexusState(State):
         self._clock_str = ""
         self._clock_surf = None
 
-        # Layout: 5 across. Ten instruments fill two rows; FACE and
-        # CYBERDECK make a short third. Everything stays on screen — the
-        # rail must never scroll again.
+        # Layout: five across with a centred, short third row.
         #
         # 5 columns is not free choice. The label font is 15 px and
         # LOGBOOK renders 53 px wide, so a card cannot go below ~56 px
@@ -266,6 +260,12 @@ class NexusState(State):
                              1, border_radius=s(2))
             pygame.draw.line(card, CARD_BG, (cx - s(11), cy), (cx + s(11), cy), 1)
             pygame.draw.rect(card, accent, (cx - s(11), cy, s(22), s(4)))
+        elif state == "radio":            # broadcast rings and a receiver dot
+            for radius, colour in ((7, accent), (12, dim)):
+                box = pygame.Rect(0, 0, s(2 * radius), s(2 * radius))
+                box.center = (cx, cy + s(4))
+                pygame.draw.arc(card, colour, box, math.pi / 6, 5 * math.pi / 6, s(2))
+            pygame.draw.circle(card, accent, (cx, cy + s(4)), s(2))
         elif state == "drift":            # the circuit: eight stops, one lit
             import math as _m
             pygame.draw.circle(card, dim, (cx, cy), s(11), 1)
@@ -414,9 +414,8 @@ class NexusState(State):
         row_n = min(self.cols, len(WORLDS) - row * self.cols)
         gap = s(5)
         # Each row is centred on its own count, so a short last row sits in
-        # the middle rather than hugging the left edge. That is also why the
-        # third row misses the pixel face: two cards centre at x 101..218,
-        # and the face lives at x 284..308.
+        # the middle rather than hugging the left edge. This also keeps the
+        # short third row clear of the pixel face.
         x0 = (SCREEN_WIDTH - row_n * self.card_w - (row_n - 1) * gap) // 2
         return pygame.Rect(x0 + col * (self.card_w + gap),
                            self.rail_y + row * (self.card_h + self.row_gap),
