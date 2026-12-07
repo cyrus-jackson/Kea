@@ -105,7 +105,13 @@ The rounds — these open **DRIFT** parked at that station, so the circuit carri
 ## Radio
 
 Open **RADIO** from Nexus to play internet stations for EDM, Top 40, indie pop,
-classic rock, and 80s synthpop. Install the optional player on the Pi with
+classic rock, and 80s synthpop. Choose **Rainy Day** for a continuous rain
+soundscape from [myNoise](https://mynoise.net/radios.php?r=rainyday).
+Choose **Coffee Shop** for café chatter that loops offline. The bundled
+audio is a crossfaded edit of [C_Rogers' café recording](https://freesound.org/s/453074/),
+based on [the original recording by waweee](https://freesound.org/s/370973/).
+Both recordings are released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+Install the optional player on the Pi with
 `sudo apt install mpv`. Radio uses the system's default audio output,
 including the Bluetooth speaker if it is the default.
 
@@ -117,8 +123,10 @@ in and use the volume buttons or tap the meter. Radio volume carries over
 when you change stations. The screen shows the track and artist whenever
 the stream supplies them. Playback continues when you leave Radio.
 
-The cantina dancer is a two-second Tripo loop that Kea plays from a
-16-frame sprite sheet at eight frames per second.
+Radio shows a rain-soaked night district with passing hovercars and Tripo
+walk cycles baked into small pedestrian sprites. Rain and street traffic
+keep moving while the screen is open. Audio levels from mpv drive the neon
+signs and wet reflections, which settle when the stream goes quiet.
 
 ## The Board (real departures)
 
