@@ -1,5 +1,6 @@
-"""Radio deck. Pygame blits the exported Tripo loop and live player state."""
+"""Radio deck with live player state and music-reactive city lighting."""
 
+import math
 from functools import lru_cache
 from pathlib import Path
 from typing import NamedTuple
@@ -9,6 +10,7 @@ import pygame
 from config import SCREEN_HEIGHT
 from states.base_state import State
 from ui import palette as pal
+from ui.radio_street import CITY_SIZE, RadioStreet
 
 
 class Station(NamedTuple):
@@ -17,8 +19,11 @@ class Station(NamedTuple):
     provider: str
     url: str
     accent: tuple
+    has_tracks: bool = True
+    loop: bool = False
 
 
+ASSETS = Path(__file__).resolve().parents[2] / "assets"
 STATIONS = (
     Station("Beat Blender", "EDM / Deep house", "SomaFM",
             "https://ice5.somafm.com/beatblender-128-mp3", pal.LIME),
@@ -32,9 +37,13 @@ STATIONS = (
             "https://streams.antenne1.de/rock/livestream2.mp3", pal.GOLD),
     Station("Underground 80s", "Synthpop", "SomaFM",
             "https://ice5.somafm.com/u80s-128-mp3", pal.HOT),
+    Station("Rainy Day", "Rain sounds", "myNoise",
+            "https://rainyday-mynoise.radioca.st/stream", pal.ICE, has_tracks=False),
+    Station("Coffee Shop", "Cafe chatter", "Kea Soundscapes",
+            str(ASSETS / "audio" / "radio" / "coffee-shop.ogg"), pal.GOLD,
+            has_tracks=False, loop=True),
 )
-SPRITE = Path(__file__).resolve().parents[2] / "assets" / "sprites" / "radio" / "playback.png"
-FRAME_RATE = 8
+ART = ASSETS / "sprites" / "radio"
 VOLUME_STEP = 5
 
 
@@ -59,21 +68,39 @@ class RadioState(State):
         self.font_station = pygame.font.Font(None, s(23))
         self.font_small = pygame.font.Font(None, s(18))
         self._background = None
-        self._frames = self._load_frames()
+        self._city = self._load_city()
+        self._glows = self._load_glows()
+        self._street = (RadioStreet(self._city.get_width(), ART / "night-walkers.png")
+                        if self._city is not None else None)
+        self._light = self._afterglow = self._pulse = 0.0
         self._track = None
         self._track_since = 0.0
 
-    def _load_frames(self):
+    def _load_city(self):
         try:
-            sheet = pygame.image.load(SPRITE).convert_alpha()
+            image = pygame.image.load(ART / "night-district.png").convert()
+        except (OSError, pygame.error):
+            return None
+        return pygame.transform.smoothscale(image, (s(CITY_SIZE), s(CITY_SIZE)))
+
+    def _load_glows(self):
+        try:
+            sheet = pygame.image.load(ART / "night-lights.png").convert_alpha()
         except (OSError, pygame.error):
             return ()
-        tile = sheet.get_width() // 4
-        if not tile or sheet.get_size() != (tile * 4, tile * 4):
+        tile = sheet.get_height()
+        if not tile or sheet.get_width() != tile * 3:
             return ()
         return tuple(pygame.transform.smoothscale(
-            sheet.subsurface((col * tile, row * tile, tile, tile)), (s(103), s(103))
-        ) for row in range(4) for col in range(4))
+            sheet.subsurface((col * tile, 0, tile, tile)), (s(CITY_SIZE), s(CITY_SIZE))
+        ) for col in range(3))
+
+    def enter(self):
+        self.player.meter_enabled = self._city is not None and bool(self._glows)
+
+    def exit(self):
+        self.player.meter_enabled = False
+        self._light = self._afterglow = self._pulse = 0.0
 
     def _change_volume(self, steps):
         self.player.set_volume(self.player.volume + steps * VOLUME_STEP)
@@ -96,7 +123,8 @@ class RadioState(State):
         return self.on_green_button()
 
     def on_green_button(self):
-        self.player.play(STATIONS[self.selected].url)
+        station = STATIONS[self.selected]
+        self.player.play(station.url, loop=station.loop)
         return True
 
     def on_red_button(self):
@@ -139,9 +167,15 @@ class RadioState(State):
 
     def update(self, dt):
         self.t += dt
+        level = self.player.audio_level
+        response = 0.045 if level > self._light else 0.17
+        self._light += (level - self._light) * -math.expm1(-dt / response)
+        self._afterglow += (level - self._afterglow) * -math.expm1(-dt / 0.36)
+        hit = min(1.0, 3.25 * max(0.0, self._light - self._afterglow))
+        self._pulse = max(hit, self._pulse * math.exp(-dt / 0.17))
 
     def _layout(self, size):
-        width, _ = size
+        width, height = size
         content = min(width - s(24), s(420))
         x = (width - content) // 2
 
@@ -155,16 +189,21 @@ class RadioState(State):
                                   self._plus.left - self._minus.right - s(8), s(46))
         self._meter = pygame.Rect(self._volume.x + s(8), s(258),
                                  self._volume.w - s(16), s(5))
-        gap = s(7)
-        tile_width = (content - gap) // 2
+        station_top = s(308)
+        column_gap, row_gap = s(7), s(4)
+        rows = (len(STATIONS) + 1) // 2
+        tile_width = (content - column_gap) // 2
+        tile_height = min(s(41), (height - station_top - s(10) - row_gap * (rows - 1)) // rows)
         self._tiles = [
-            pygame.Rect(x + col * (tile_width + gap), s(310 + row * 46),
-                        tile_width, s(41))
-            for row in range(3) for col in range(2)
+            pygame.Rect(x + (index % 2) * (tile_width + column_gap),
+                        station_top + (index // 2) * (tile_height + row_gap),
+                        content if index == len(STATIONS) - 1 and index % 2 == 0 else tile_width,
+                        tile_height)
+            for index in range(len(STATIONS))
         ]
-        self._stage = pygame.Rect(self._hero.right - s(111), self._hero.y + s(43),
-                                 s(100), s(110))
-        self._text_width = (self._stage.left - self._hero.left - s(17) if self._frames
+        self._stage = pygame.Rect(self._hero.right - s(11) - s(CITY_SIZE), self._hero.y + s(41),
+                                 s(CITY_SIZE), s(CITY_SIZE))
+        self._text_width = (self._stage.left - self._hero.left - s(20) if self._city is not None
                             else self._hero.w - 2 * s(13))
 
         background = pygame.Surface(size)
@@ -213,7 +252,7 @@ class RadioState(State):
         pygame.draw.line(surface, outline, (x, bezel_y), (panel.right - s(13), bezel_y))
 
         badge, colour = {
-            "playing": ("LIVE", pal.OK),
+            "playing": ("LOOP" if station.loop else "LIVE", pal.OK),
             "connecting": ("TUNING", pal.WARN),
             "error": ("OFFLINE", pal.HOT),
         }.get(status, ("READY", pal.ICE))
@@ -223,31 +262,37 @@ class RadioState(State):
                          border_radius=s(3))
         surface.blit(text, badge_rect)
 
-        title = self.player.title if status == "playing" else ""
-        if title:
-            track = (title, self.player.artist)
-        elif status == "playing":
-            track = (station.genre, self.player.artist or "Track info unavailable")
-        else:
+        if status != "playing":
             track = (station.genre, self.player.message or "Select a station to listen")
+        elif not station.has_tracks:
+            track = (station.genre, "")
+        elif self.player.title:
+            track = (self.player.title, self.player.artist)
+        else:
+            track = (station.genre, self.player.artist or "Track info unavailable")
         if track != self._track:
             self._track, self._track_since = track, self.t
         self._marquee(surface, self.font_track, track[0], pal.INK, x, panel.y + s(48))
-        self._marquee(surface, self.font_small, track[1], pal.ICE, x, panel.y + s(87))
+        if track[1]:
+            self._marquee(surface, self.font_small, track[1], pal.ICE, x, panel.y + s(87))
         surface.blit(label(self.font_small, station.provider, pal.INK_DIM),
                      (x, panel.bottom - s(27)))
 
-        if self._frames:
+        if self._city is not None:
             stage = self._stage
-            pygame.draw.rect(surface, pal.VOID_HI, stage, border_radius=s(6))
-            for gap, length in ((8, 24), (12, 31), (16, 36)):
-                y = stage.bottom - s(gap)
-                pygame.draw.line(surface, pal.dim(pal.GOLD, 0.78),
-                                 (stage.centerx - s(length), y),
-                                 (stage.centerx + s(length), y))
-            index = int(self.t * FRAME_RATE) % len(self._frames) if status == "playing" else 0
-            sprite = self._frames[index]
-            surface.blit(sprite, sprite.get_rect(midbottom=(stage.centerx, stage.bottom - s(5))))
+            surface.blit(self._city, stage.topleft)
+            # The warm lamps pick up transients, the cyan facade follows
+            # loudness, and the wet ground keeps a longer afterglow.
+            levels = (0.32 * self._light + 0.68 * self._pulse,
+                      0.82 * self._light + 0.18 * self._afterglow,
+                      0.24 * self._pulse + 0.76 * self._afterglow)
+            for glow, level in zip(self._glows, levels):
+                alpha = round(255 * level)
+                if alpha:
+                    glow.set_alpha(alpha)
+                    surface.blit(glow, stage.topleft)
+            self._street.draw(surface, stage, self.t)
+            pygame.draw.rect(surface, outline, stage, 1)
         else:
             for segment in range(13):
                 left = panel.right - s(13) - segment * s(5)
@@ -294,10 +339,11 @@ class RadioState(State):
             pal.bevel(surface, tile, item.accent if selected else pal.EDGE, s(4))
             x = tile.x + s(8)
             surface.blit(label(self.font_station, item.name), (x, tile.y + s(4)))
-            surface.blit(label(self.font_small, item.genre, item.accent), (x, tile.y + s(22)))
+            genre = label(self.font_small, item.genre, item.accent)
+            surface.blit(genre, (x, tile.bottom - genre.get_height() - s(5)))
             if item.url == self.player.url:
                 colour = pal.OK if self.player.status == "playing" else pal.WARN
-                pygame.draw.circle(surface, colour, (tile.right - s(9), tile.y + s(29)), s(3))
+                pygame.draw.circle(surface, colour, (tile.right - s(9), tile.bottom - s(11)), s(3))
 
     def draw_pomodoro(self, surface, time_left, mode):
         minutes, seconds = divmod(max(0, int(time_left)), 60)

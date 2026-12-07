@@ -1,6 +1,7 @@
-"""Play live radio and observe the stream through mpv's local JSON socket."""
+"""Play radio and local soundscapes through mpv's JSON socket."""
 
 import json
+import math
 import socket
 import subprocess
 import tempfile
@@ -11,6 +12,14 @@ from pathlib import Path
 _CONNECT_TIMEOUT = 15.0
 _STOP_TIMEOUT = 0.5
 _MAX_MESSAGE = 16384
+_METER_LABEL = "kea_meter"
+_METER_FILTER = (f"@{_METER_LABEL}:lavfi=[astats=metadata=1:reset=1:"
+                 "measure_perchannel=none:measure_overall=RMS_level]")
+_METER_PROPERTY = f"af-metadata/{_METER_LABEL}"
+_INSTALL_METER = 3
+_READ_METER = 4
+_METER_INTERVAL = 0.05
+_METER_TIMEOUT = 0.25
 
 
 def track_info(metadata):
@@ -32,8 +41,11 @@ def track_info(metadata):
     return title, tags.get("artist", "")
 
 
-def _command(*args):
-    return json.dumps({"command": args}).encode() + b"\n"
+def _command(*args, request_id=None):
+    message = {"command": args}
+    if request_id is not None:
+        message["request_id"] = request_id
+    return json.dumps(message).encode() + b"\n"
 
 
 class RadioPlayer:
@@ -44,6 +56,8 @@ class RadioPlayer:
         self.title = ""
         self.artist = ""
         self.volume = 100
+        self.meter_enabled = False
+        self._loop = False
         self._process = None
         self._stop_at = None
         self._started_at = 0.0
@@ -52,20 +66,37 @@ class RadioPlayer:
         self._incoming = b""
         self._outgoing = b""
         self._sent_volume = self.volume
+        self._meter_requested = False
+        self._meter_available = False
+        self._meter_pending = False
+        self._next_meter_poll = 0.0
+        self._audio_level = 0.0
+        self._audio_sample_at = float("-inf")
+        self._core_idle = True
+
+    @property
+    def audio_level(self):
+        if (self.meter_enabled and self.status == "playing" and self.volume
+                and not self._core_idle
+                and time.monotonic() - self._audio_sample_at < _METER_TIMEOUT):
+            return self._audio_level
+        return 0.0
 
     def set_volume(self, value):
         self.volume = max(0, min(100, round(value)))
 
-    def play(self, url):
-        if self.url != url:
+    def play(self, url, *, loop=False):
+        if self.url != url or self._loop != loop:
             self.url = url
+            self._loop = loop
             self.status = "connecting"
-            self.message = "Connecting to station"
+            self.message = "Opening soundscape" if loop else "Connecting to station"
             self.title = self.artist = ""
             self._terminate()
 
     def stop(self):
         self.url = None
+        self._loop = False
         self.status = "idle"
         self.message = ""
         self.title = self.artist = ""
@@ -91,14 +122,21 @@ class RadioPlayer:
         self._process = None
         self._stop_at = None
         self._incoming = self._outgoing = b""
+        self._meter_requested = False
+        self._meter_available = False
+        self._meter_pending = False
+        self._next_meter_poll = 0.0
+        self._audio_sample_at = float("-inf")
+        self._core_idle = True
 
     def _start(self, now):
         try:
             # Keep the Unix socket path short on macOS and private on both platforms.
             self._ipc_dir = tempfile.TemporaryDirectory(prefix="kea-radio-", dir="/tmp")
+            options = ["--loop-file=inf"] if self._loop else ["--network-timeout=12"]
             self._process = subprocess.Popen(
                 ["mpv", "--no-config", "--no-video", "--no-ytdl", "--no-terminal",
-                 "--network-timeout=12", f"--volume={self.volume}",
+                 *options, f"--volume={self.volume}",
                  f"--input-ipc-server={self._ipc_dir.name}/mpv", "--", self.url],
                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
@@ -136,12 +174,43 @@ class RadioPlayer:
         if event.get("event") == "property-change":
             if event.get("name") == "metadata":
                 self.title, self.artist = track_info(event.get("data"))
-            elif event.get("name") == "core-idle" and event.get("data") is False:
-                self.status = "playing"
-                self.message = ""
+            elif event.get("name") == "core-idle":
+                self._core_idle = event.get("data") is not False
+                if self._core_idle:
+                    self._audio_sample_at = float("-inf")
+                else:
+                    self.status = "playing"
+                    self.message = ""
         elif event.get("event") == "playback-restart":
+            self._core_idle = False
             self.status = "playing"
             self.message = ""
+        elif event.get("request_id") == _INSTALL_METER:
+            self._meter_available = event.get("error") == "success"
+        elif event.get("request_id") == _READ_METER:
+            self._meter_pending = False
+            data = event.get("data")
+            try:
+                db = float(data["lavfi.astats.Overall.RMS_level"])
+            except (KeyError, TypeError, ValueError):
+                return
+            self._audio_level = (
+                min(1.0, 1.9 * 10 ** (min(0.0, db) / 20)) if math.isfinite(db) else 0.0
+            )
+            self._audio_sample_at = time.monotonic()
+
+    def _queue_meter_request(self, now):
+        if not self.meter_enabled or self.status != "playing" or self._core_idle or not self.volume:
+            return
+        if not self._meter_requested:
+            # An optional filter, installed through IPC so an unsupported
+            # libavfilter build can still play the station.
+            self._outgoing = _command("af", "add", _METER_FILTER, request_id=_INSTALL_METER)
+            self._meter_requested = True
+        elif self._meter_available and not self._meter_pending and now >= self._next_meter_poll:
+            self._outgoing = _command("get_property", _METER_PROPERTY, request_id=_READ_METER)
+            self._meter_pending = True
+            self._next_meter_poll = now + _METER_INTERVAL
 
     def _poll_ipc(self):
         if self._ipc is None:
@@ -149,9 +218,12 @@ class RadioPlayer:
         if self._ipc is None:
             return
 
-        if not self._outgoing and self._sent_volume != self.volume:
-            self._outgoing = _command("set_property", "volume", self.volume)
-            self._sent_volume = self.volume
+        if not self._outgoing:
+            if self._sent_volume != self.volume:
+                self._outgoing = _command("set_property", "volume", self.volume)
+                self._sent_volume = self.volume
+            else:
+                self._queue_meter_request(time.monotonic())
         if self._outgoing:
             try:
                 sent = self._ipc.send(self._outgoing)
@@ -187,8 +259,11 @@ class RadioPlayer:
                 stopping = self._stop_at is not None
                 self._release()
                 if not stopping:
-                    message = ("Stream ended" if self.status == "playing"
-                               else "Stream unavailable")
+                    if self._loop:
+                        message = "Soundscape unavailable"
+                    else:
+                        message = ("Stream ended" if self.status == "playing"
+                                   else "Stream unavailable")
                     self._fail(message)
             elif self._stop_at is not None:
                 if now >= self._stop_at:
