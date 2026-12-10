@@ -67,6 +67,7 @@ kea              # start it if needed, then attach   (Ctrl-A then D to leave)
 kea start        # start, don't attach
 kea stop         # Ctrl-C into the session so GPIO/camera release cleanly
 kea restart
+kea update       # fast-forward from origin/master, then start or restart
 kea status       # running? what's pending? is the offload timer alive?
 kea attach       # just attach
 kea log          # last 40 lines Kea printed
@@ -81,6 +82,11 @@ cd /home/pi/Kea && SDL_AUDIODRIVER=pulseaudio python src/main.py
 
 It creates the screen session if it's missing, refuses to start a second
 copy, and sets `DISPLAY`, `SDL_AUDIODRIVER` and `XDG_RUNTIME_DIR` for you.
+
+Use `kea update` to pull the latest code and run it in the same `screen`
+session. It checks that the Pi checkout is on `master` with no tracked local
+edits and only permits a fast-forward from `origin/master`. If the Git update
+fails, Kea keeps running if it was already up.
 
 Overridable if your layout differs: `KEA_DIR` (default `~/Kea`),
 `KEA_SCREEN` (default `main`), `KEA_PYTHON` (default `python3`).

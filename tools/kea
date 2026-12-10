@@ -6,6 +6,7 @@
 #   kea start      start it, don't attach
 #   kea stop       stop Kea (leaves the screen session)
 #   kea restart    stop, then start
+#   kea update     update from origin/master, then restart Kea
 #   kea status     is it running? what's pending? where does it upload?
 #   kea attach     attach to the session (Ctrl-A then D to detach)
 #   kea log        last 40 lines Kea printed
@@ -74,6 +75,44 @@ stop() {
     is_running && { echo "Still running." >&2; return 1; } || echo "Stopped."
 }
 
+update() (
+    cd -- "$KEA_DIR" || exit 1
+    export KEA_DIR="$PWD"
+    if [ ! -f src/main.py ] || [ ! -x tools/kea ]; then
+        echo "Can't find Kea in $KEA_DIR — set KEA_DIR." >&2
+        exit 1
+    fi
+
+    lock_path=$(git rev-parse --git-path kea-update.lock) || exit 1
+    exec 9>"$lock_path" || exit 1
+    if ! flock -n 9; then
+        echo "Couldn't lock the Kea checkout for an update." >&2
+        exit 1
+    fi
+
+    if [ "$(git branch --show-current)" != master ]; then
+        echo "Switch the Kea checkout to master before running kea update." >&2
+        exit 1
+    fi
+    changes=$(git status --porcelain --untracked-files=no) || exit 1
+    if [ -n "$changes" ]; then
+        echo "The Kea checkout has tracked changes. Commit or stash them before updating." >&2
+        exit 1
+    fi
+
+    GIT_TERMINAL_PROMPT=0 git fetch --no-tags origin \
+        refs/heads/master:refs/remotes/origin/master || exit 1
+    target=$(git rev-parse --verify refs/remotes/origin/master) || exit 1
+    if ! git merge-base --is-ancestor HEAD "$target"; then
+        echo "Local master has commits that aren't on origin/master. Resolve that before updating." >&2
+        exit 1
+    fi
+    git merge --ff-only "$target" || exit 1
+
+    # Use the updated launcher and keep the lock out of the screen session.
+    ./tools/kea restart 9>&-
+)
+
 status() {
     echo "session : $(have_session && echo "'$SESSION' exists" || echo 'none')"
     if is_running; then
@@ -104,13 +143,14 @@ log() {
 case "${1:-}" in
     start)   start ;;
     stop)    stop ;;
-    restart) stop; start ;;
+    restart) stop && start ;;
+    update)  update ;;
     status)  status ;;
     attach)  ensure_session; screen -r "$SESSION" ;;
     log)     log ;;
     ""|run)  start; echo; echo "Attaching — Ctrl-A then D to leave it running."
              sleep 1; screen -r "$SESSION" ;;
     -h|--help|help)
-             sed -n '3,17p' "$0" | sed 's/^# \{0,1\}//' ;;
+             sed -n '3,19p' "$0" | sed 's/^# \{0,1\}//' ;;
     *)       echo "unknown: $1   (try: kea help)" >&2; exit 2 ;;
 esac
