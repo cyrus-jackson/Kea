@@ -10,6 +10,7 @@
 #   kea status     is it running? what's pending? where does it upload?
 #   kea attach     attach to the session (Ctrl-A then D to detach)
 #   kea log        last 40 lines Kea printed
+#   kea install-desktop  create a clickable Kea icon on the Pi desktop
 #
 # Replaces typing:
 #   screen -r main
@@ -113,6 +114,63 @@ update() (
     ./tools/kea restart 9>&-
 )
 
+install_desktop() (
+    cd -- "$KEA_DIR" || exit 1
+    if [ ! -x tools/kea ]; then
+        echo "Can't find Kea in $PWD — set KEA_DIR." >&2
+        exit 1
+    fi
+
+    desktop=$(xdg-user-dir DESKTOP 2>/dev/null) || desktop=""
+    if [ -z "$desktop" ] || [ "$desktop" = "$HOME" ]; then
+        desktop="$HOME/Desktop"
+    fi
+
+    "$PY" - "$PWD" "$desktop" <<'PY'
+import sys
+from pathlib import Path
+
+
+def entry_value(value):
+    return (value.replace("\\", "\\\\").replace("\n", r"\n")
+            .replace("\r", r"\r").replace("\t", r"\t"))
+
+
+def exec_arg(value):
+    quoted = "".join("\\" + char if char in '\\"`$' else char for char in value)
+    return '"' + quoted.replace("%", "%%") + '"'
+
+
+repo = Path(sys.argv[1])
+shortcut = Path(sys.argv[2]) / "Kea.desktop"
+command = "/usr/bin/env " + " ".join((
+    exec_arg(f"KEA_DIR={repo}"), exec_arg(str(repo / "tools/kea")), "update", "--desktop"
+))
+entry = (
+    "[Desktop Entry]\n"
+    "Type=Application\n"
+    "Name=Kea\n"
+    "Comment=Update Kea from master and launch it\n"
+    f"Exec={entry_value(command)}\n"
+    f"Icon={entry_value(str(repo / 'assets/logo/kea-green-k-orbit/base.png'))}\n"
+    "Terminal=true\n"
+)
+
+try:
+    shortcut.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with shortcut.open("x", encoding="utf-8") as file:
+            file.write(entry)
+    except FileExistsError:
+        if shortcut.is_symlink() or shortcut.read_text(encoding="utf-8") != entry:
+            sys.exit(f"A different launcher already exists at {shortcut}.")
+    shortcut.chmod(0o755)
+except (OSError, UnicodeError) as error:
+    sys.exit(f"Couldn't install the desktop shortcut: {error}")
+print(f"Installed {shortcut}")
+PY
+)
+
 status() {
     echo "session : $(have_session && echo "'$SESSION' exists" || echo 'none')"
     if is_running; then
@@ -144,13 +202,19 @@ case "${1:-}" in
     start)   start ;;
     stop)    stop ;;
     restart) stop && start ;;
-    update)  update ;;
+    update)  update
+             result=$?
+             if [ "$result" -ne 0 ] && [ "${2:-}" = --desktop ] && [ -t 0 ]; then
+                 read -r -p 'Press Enter to close. ' _
+             fi
+             exit "$result" ;;
+    install-desktop) install_desktop ;;
     status)  status ;;
     attach)  ensure_session; screen -r "$SESSION" ;;
     log)     log ;;
     ""|run)  start; echo; echo "Attaching — Ctrl-A then D to leave it running."
              sleep 1; screen -r "$SESSION" ;;
     -h|--help|help)
-             sed -n '3,19p' "$0" | sed 's/^# \{0,1\}//' ;;
+             sed -n '3,20p' "$0" | sed 's/^# \{0,1\}//' ;;
     *)       echo "unknown: $1   (try: kea help)" >&2; exit 2 ;;
 esac

@@ -91,6 +91,18 @@ fails, Kea keeps running if it was already up.
 Overridable if your layout differs: `KEA_DIR` (default `~/Kea`),
 `KEA_SCREEN` (default `main`), `KEA_PYTHON` (default `python3`).
 
+### Clickable Raspberry Pi desktop shortcut
+
+Run this once on the Pi as your desktop user:
+
+```bash
+~/Kea/tools/kea install-desktop
+```
+
+Open the **Kea** icon on your desktop to run `kea update`. A terminal
+shows the update and stays open if it fails. If the desktop asks how to
+handle the launcher, choose **Execute**.
+
 <details>
 <summary>Doing it by hand instead</summary>
 
